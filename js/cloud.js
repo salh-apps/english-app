@@ -1,0 +1,51 @@
+// الحسابات والدفتر الأونلاين (Firebase). بيشتغل بس لو config.js فيه إعدادات.
+const BASE = 'https://www.gstatic.com/firebasejs/13.5.0/';
+
+export async function initCloud(config) {
+  const [app, auth, fs] = await Promise.all(['app', 'auth', 'firestore'].map((m) => import(`${BASE}firebase-${m}.js`)));
+  const fb = app.initializeApp(config);
+  const a = auth.getAuth(fb);
+  const db = fs.getFirestore(fb);
+  const millis = (t) => t?.toMillis?.() ?? null;
+
+  return {
+    onUser: (cb) => auth.onAuthStateChanged(a, cb),
+    signIn: () => auth.signInWithPopup(a, new auth.GoogleAuthProvider()),
+    signOut: () => auth.signOut(a),
+
+    // أول دخول: الحساب بيتسجل "مستني الموافقة"
+    async ensureProfile(user) {
+      const ref = fs.doc(db, 'users', user.uid);
+      const snap = await fs.getDoc(ref);
+      const name = user.displayName || user.email;
+      if (!snap.exists()) {
+        await fs.setDoc(ref, { email: user.email, name, approved: false, createdAt: fs.serverTimestamp(), lastSeen: fs.serverTimestamp() });
+      } else {
+        await fs.updateDoc(ref, { name, lastSeen: fs.serverTimestamp() });
+      }
+    },
+    watchProfile: (uid, cb, onError) => fs.onSnapshot(fs.doc(db, 'users', uid), (s) => cb(s.data() || null), onError),
+
+    // القاعدة في Firebase بتسمح بقراءة المستند ده للمشرف بس
+    async isAdmin() {
+      try { await fs.getDoc(fs.doc(db, 'meta', 'admin')); return true; } catch { return false; }
+    },
+
+    async loadProgress(uid) {
+      const s = await fs.getDoc(fs.doc(db, 'progress', uid));
+      return s.exists() ? JSON.parse(s.data().data) : null;
+    },
+    saveProgress: (uid, data, summary) => fs.setDoc(fs.doc(db, 'progress', uid), {
+      data: JSON.stringify(data), summary, updatedAt: fs.serverTimestamp(),
+    }),
+
+    async listUsers() {
+      const [users, progress] = await Promise.all([fs.getDocs(fs.collection(db, 'users')), fs.getDocs(fs.collection(db, 'progress'))]);
+      const sums = new Map(progress.docs.map((d) => [d.id, d.data().summary]));
+      return users.docs
+        .map((d) => ({ uid: d.id, ...d.data(), lastSeen: millis(d.data().lastSeen), summary: sums.get(d.id) }))
+        .sort((x, y) => Number(x.approved) - Number(y.approved) || (y.lastSeen || 0) - (x.lastSeen || 0));
+    },
+    setApproved: (uid, approved) => fs.updateDoc(fs.doc(db, 'users', uid), { approved }),
+  };
+}

@@ -1,0 +1,35 @@
+// قواعد الأمان: دي اللي بتحمي بيانات الناس (بتتلصق في Firebase، مش جوه التطبيق)
+// غيّر YOUR_EMAIL@gmail.com لإيميلك قبل ما تنشرها.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email == 'YOUR_EMAIL@gmail.com';
+    }
+    function isApproved() {
+      return isAdmin() || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approved == true;
+    }
+
+    // التطبيق بيعرف إنك المشرف لو قدر يقرا المستند ده
+    match /meta/admin { allow read: if isAdmin(); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'approved', 'createdAt', 'lastSeen'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.approved == false;
+      // المتعلم يقدر يحدّث اسمه وآخر دخول بس، الموافقة ليك إنت
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'lastSeen']));
+      allow delete: if isAdmin();
+    }
+
+    match /progress/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if signedIn() && request.auth.uid == uid && isApproved();
+    }
+  }
+}
