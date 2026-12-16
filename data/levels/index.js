@@ -1,2 +1,17 @@
-// كل ليفل جديد بيتضاف هنا
-export default [];
+import l06 from './l06.js';
+import l07 from './l07.js';
+import l08 from './l08.js';
+import l09 from './l09.js';
+import l10 from './l10.js';
+import l11 from './l11.js';
+import l12 from './l12.js';
+import l13 from './l13.js';
+import l14 from './l14.js';
+import l15 from './l15.js';
+import l16 from './l16.js';
+import l17 from './l17.js';
+import l18 from './l18.js';
+import l19 from './l19.js';
+import l20 from './l20.js';
+
+export default [l06, l07, l08, l09, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20];
