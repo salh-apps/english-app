@@ -50,6 +50,7 @@ export function runSession({ root, questions, mode = 'practice', exitHash, onDon
         body.append(h('div', { class: 'prompt' },
           q.pic && h('div', { class: 'pic' }, q.pic),
           h('div', { class: 'ptext', dir: 'auto' }, q.prompt),
+          q.sub && h('div', { class: 'sub' }, q.sub),
           q.say && speakButton(q.say)));
       }
       body.append(h('div', { class: 'opts' }, q.options.map((o) => h('button', {
@@ -89,7 +90,12 @@ export function runSession({ root, questions, mode = 'practice', exitHash, onDon
       });
       const check = button('تأكيد', () => { if (input.value.trim()) finish(normalize(input.value) === normalize(q.answer)); }, { kind: 'primary check' });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); check.click(); } });
-      body.append(h('div', { class: 'prompt' }, q.pic && h('div', { class: 'pic' }, q.pic), h('div', { class: 'ptext', dir: 'auto' }, q.prompt)), input, check);
+      if (q.dictate) {
+        body.append(h('div', { class: 'row center' }, speakButton(q.say, { big: true }), speakButton(q.say, { slow: true })), input, check);
+        setTimeout(() => say(q.say), 250);
+      } else {
+        body.append(h('div', { class: 'prompt' }, q.pic && h('div', { class: 'pic' }, q.pic), h('div', { class: 'ptext', dir: 'auto' }, q.prompt)), input, check);
+      }
       setTimeout(() => input.focus({ preventScroll: true }), 50);
     }
 

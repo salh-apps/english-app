@@ -4,25 +4,32 @@ import { say, stopSpeaking } from './speech.js';
 import { get, update, markStep, stepDone, learnWords, recordAnswer, saveExam, examPassed } from './store.js';
 import { runSession } from './runner.js';
 import * as Q from './questions.js';
-import { PASS } from '../data/curriculum.js';
+import { PASS, EXAM_SIZE } from '../data/curriculum.js';
+import { pct } from '../data/rules.js';
 
-export const LEVEL_STEPS = [
-  ['listen', 'ear', 'استماع', 'حوار قصير، اسمعه قبل ما تقراه'],
-  ['words', 'words', 'الكلمات', '30 كلمة بالصورة والنطق'],
-  ['grammar', 'grammar', 'القاعدة', 'بكلمات إنت عارفها'],
-  ['sentences', 'sentences', 'الجمل', 'اسمع وردد 30 جملة'],
-  ['chat', 'chat', 'المحادثة', 'محادثتين ترد فيهم'],
-  ['write', 'write', 'الكتابة', '10 جمل بالكيبورد'],
-  ['video', 'video', 'النطق', 'فيديو وبعده تدريب ودن'],
-  ['mission', 'mission', 'مهمة برّه التطبيق', 'طبّق وارجع احكي'],
-];
+const STEP_INFO = {
+  listen: ['listen', 'ear', 'استماع', 'حوار، اسمعه قبل ما تقراه'],
+  words: ['words', 'words', 'الكلمات', 'بالصورة والنطق وعكسها'],
+  grammar: ['grammar', 'grammar', 'القاعدة', 'بكلمات إنت عارفها'],
+  sentences: ['sentences', 'sentences', 'الجمل', 'اسمع وردد وبعدها تمرين'],
+  chat: ['chat', 'chat', 'المحادثة', 'محادثات ترد فيها'],
+  write: ['write', 'write', 'الكتابة', 'ترجمة وإملاء بالكيبورد'],
+  video: ['video', 'video', 'النطق', 'فيديو وبعده تدريب ودن'],
+  ears: ['ears', 'soundwave', 'تدريب الودن', 'فرّق بين أصوات متشابهة'],
+  mission: ['mission', 'mission', 'مهمة برّه التطبيق', 'طبّق وارجع احكي'],
+};
+// الفيديو للليفلات اللي ليها فيديو، وتدريب الودن للي ليها كلمات متشابهة بس
+const levelSteps = (level) => [
+  'listen', 'words', 'grammar', 'sentences', 'chat', 'write',
+  level.video ? 'video' : level.pairs?.length ? 'ears' : null, 'mission',
+].filter(Boolean).map((id) => STEP_INFO[id]);
 export const FOUNDATION_STEPS = [
   ['letters', 'abc', 'الحروف', 'اسم كل حرف وكلمة مثال'],
   ['sounds', 'soundwave', 'أصوات بتلخبطنا', 'P وB و V و th'],
   ['numbers', 'numbers', 'الأرقام', 'من 0 لـ 100'],
   ['video', 'video', 'فيديو الحروف', 'اتفرج وبعده تدريب ودن'],
 ];
-export const stepsFor = (level) => (level.id === 0 ? FOUNDATION_STEPS : LEVEL_STEPS);
+export const stepsFor = (level) => (level.id === 0 ? FOUNDATION_STEPS : levelSteps(level));
 
 const back = (level) => `#/level/${level.id}`;
 
@@ -64,7 +71,7 @@ function listenStep(root, level, ctx) {
   reveal.disabled = true;
   const quiz = button('أسئلة الفهم', () => runSession({
     root, exitHash: back(level),
-    questions: level.dialogueQ.map((d, i) => ({ type: 'mc', key: `q:${level.id}:dq:${i}`, ask: 'من الحوار', prompt: d.q, answer: d.options[0], options: shuffle(d.options) })),
+    questions: level.dialogueQ.map((_, i) => Q.dialogueQ(level, i)),
     onDone: () => complete(root, level, 'listen'),
   }));
   quiz.disabled = !stepDone(level.id, 'listen');
@@ -94,10 +101,9 @@ function wordsStep(root, level) {
   let i = Math.min(get().idx[id] || 0, level.words.length - 1);
   const quiz = () => {
     learnWords(level.words.map((w) => Q.wordKey(level.id, w[0])));
-    const [a, b, c] = [shuffle(level.words).slice(0, 4), shuffle(level.words).slice(0, 4), shuffle(level.words).slice(0, 4)];
     runSession({
       root, exitHash: back(level),
-      questions: shuffle([...a.map((w) => Q.wordEnToAr(level, w)), ...b.map((w) => Q.wordArToEn(level, w)), ...c.map((w) => Q.wordListen(level, w))]),
+      questions: Q.wordsQuiz(level),
       onDone: () => { update((d) => { d.idx[id] = 0; }); complete(root, level, 'words', 'الكلمات دخلت قائمة المراجعة بتاعتك.'); },
     });
   };
@@ -108,7 +114,7 @@ function wordsStep(root, level) {
     frame(root, level, `كلمة ${i + 1} من ${level.words.length}`,
       bar(i + 1, level.words.length),
       h('article', { class: 'card word' },
-        h('div', { class: 'pic' }, pic),
+        pic && h('div', { class: 'pic' }, pic),
         h('div', { class: 'en', dir: 'ltr' }, en),
         h('div', { class: 'ar' }, ar),
         opp && h('button', { type: 'button', class: 'opp', onclick: () => say(opp) }, 'عكسها: ', h('bdi', { dir: 'ltr' }, opp)),
@@ -151,8 +157,11 @@ function sentencesStep(root, level) {
       micBox(en),
       h('div', { class: 'dock two' },
         button('السابق', () => { i -= 1; show(); }, { kind: 'ghost', disabled: i === 0 }),
-        button(last ? 'خلصت' : 'التالي', () => {
-          if (last) { update((d) => { d.idx[id] = 0; }); complete(root, level, 'sentences'); } else { i += 1; show(); }
+        button(last ? 'تمرين على الجمل' : 'التالي', () => {
+          if (last) {
+            update((d) => { d.idx[id] = 0; });
+            runSession({ root, exitHash: back(level), questions: Q.sentencesQuiz(level), onDone: () => complete(root, level, 'sentences') });
+          } else { i += 1; show(); }
         })));
     say(en);
   };
@@ -184,8 +193,8 @@ function chatStep(root, level, ctx) {
     const speakMode = c === 1;
     const current = chat.turns[t];
     if (!current) {
-      area.replaceChildren(button(c === 0 ? 'المحادثة التانية' : 'خلصت', () => {
-        if (c === 0) { c = 1; startChat(); } else complete(root, level, 'chat');
+      area.replaceChildren(button(c < level.chats.length - 1 ? 'المحادثة اللي بعدها' : 'خلصت', () => {
+        if (c < level.chats.length - 1) { c += 1; startChat(); } else complete(root, level, 'chat');
       }));
       return;
     }
@@ -221,7 +230,7 @@ function chatStep(root, level, ctx) {
 
 function writeStep(root, level) {
   runSession({
-    root, exitHash: back(level), questions: Q.writeSet(level).map(([en, ar]) => Q.typeIt(level.id, en, ar)),
+    root, exitHash: back(level), questions: Q.writeSet(level),
     onDone: () => complete(root, level, 'write'),
   });
 }
@@ -304,6 +313,17 @@ function videoStep(root, level, ctx) {
   }).catch(manual);
 }
 
+function earsStep(root, level) {
+  frame(root, level, 'تدريب الودن',
+    h('p', { class: 'lead' }, 'اسمع كل زوج كلمات، وركّز في الفرق بينهم. وبعدين اتدرّب.'),
+    h('div', { class: 'examples pairs' }, level.pairs.map(([a, b]) => h('div', { class: 'ex' },
+      speakButton(a), h('span', { class: 'en', dir: 'ltr' }, a), speakButton(b), h('span', { class: 'en', dir: 'ltr' }, b)))),
+    h('div', { class: 'dock' }, button('تدريب الودن', () => runSession({
+      root, exitHash: back(level), questions: level.pairs.map((p) => Q.pairQ(level.id, p)),
+      onDone: () => complete(root, level, 'ears'),
+    }))));
+}
+
 function missionStep(root, level) {
   const area = h('textarea', { rows: '5', dir: 'auto', placeholder: 'اكتب هنا', 'aria-label': 'اكتب اللي عملته' });
   area.value = get().missions[level.id]?.text || '';
@@ -355,7 +375,7 @@ export function examResult(root, { key, score, right, total, backHash, note }) {
     h('div', { class: 'stamp' }, icon(passed ? 'trophy' : 'review')),
     h('h2', {}, passed ? 'نجحت' : 'لسه شوية'),
     h('p', { class: 'score' }, `${Math.round(score * 100)}%`),
-    h('p', {}, `${right} صح من ${total}. النجاح من 80%.`),
+    h('p', {}, `${right} صح من ${total}. النجاح من ${pct(PASS)}.`),
     !passed && h('p', {}, 'غلطاتك اتسجلت في "أخطائي". راجعها وادخل تاني، مفيش عدد محاولات.'),
     passed && note && h('p', { class: 'note' }, note),
     !passed && button('راجع أخطائي', () => { go('#/mistakes'); }),
@@ -363,7 +383,7 @@ export function examResult(root, { key, score, right, total, backHash, note }) {
 }
 
 function examStep(root, level) {
-  const questions = level.id === 0 ? Q.foundationExam(level) : Q.buildExam([level], 40);
+  const questions = level.id === 0 ? Q.foundationExam(level) : Q.buildExam([level], EXAM_SIZE);
   runSession({
     root, mode: 'exam', exitHash: back(level), questions,
     onDone: (r) => examResult(root, {
@@ -377,7 +397,7 @@ export const levelPassed = (level) => examPassed(`L${level.id}`) && (!level.vide
 
 const RUN = {
   listen: listenStep, words: wordsStep, grammar: grammarStep, sentences: sentencesStep, chat: chatStep,
-  write: writeStep, video: videoStep, mission: missionStep, exam: examStep,
+  write: writeStep, video: videoStep, ears: earsStep, mission: missionStep, exam: examStep,
   letters: lettersStep, sounds: soundsStep, numbers: numbersStep,
 };
 

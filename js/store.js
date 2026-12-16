@@ -1,4 +1,6 @@
 // "الدفتر": كل تقدم المتعلم بيتحفظ هنا على الجهاز (وبعدين يتزامن مع Firebase لو متفعّل)
+import { PASS } from '../data/rules.js';
+
 const PREFIX = 'ea:progress:';
 const DAY = 24 * 60 * 60 * 1000;
 // صندوق المراجعة ← بعد كام يوم ترجع الكلمة
@@ -81,7 +83,7 @@ export function weakWords(limit) {
   return Object.entries(data.words).sort((a, b) => a[1].b - b[1].b || a[1].due - b[1].due).slice(0, limit).map(([k]) => k);
 }
 
-export const examPassed = (key) => (data.exams[key]?.best || 0) >= 0.8;
+export const examPassed = (key) => (data.exams[key]?.best || 0) >= PASS;
 
 export function saveExam(key, score) {
   update((d) => {

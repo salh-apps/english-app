@@ -4,15 +4,24 @@ import { get, update, replace, emptyProgress, stepDone, examPassed, dueWords, we
 import { runSession } from './runner.js';
 import { stepsFor, levelPassed, examResult } from './steps.js';
 import * as Q from './questions.js';
-import { STAGES, READY, FOUNDATION, PLANNED, checkpointsAfter } from '../data/curriculum.js';
+import { STAGES, READY, FOUNDATION, PLAN, TOTAL, EXAM_SIZE, PASS, stageOf, checkpointsAfter } from '../data/curriculum.js';
+import { pct } from '../data/rules.js';
 
-// الليفل مفتوح لو اللي قبله اتعدّى
+// أول ليفل بيبدأ منه المتعلم (حسب المستوى اللي اختاره)
+export const startAt = () => get().startAt || 1;
+
+// الليفل مفتوح لو اللي قبله اتعدّى. وأي ليفل قبل نقطة البداية مفتوح للمراجعة.
 export function unlocked(id) {
   if (id === 0) return true;
-  if (id === 1) return get().start !== 'foundation' || levelPassed(FOUNDATION);
+  if (id <= startAt()) return id !== 1 || get().start !== 'foundation' || levelPassed(FOUNDATION);
   const prev = READY.find((l) => l.id === id - 1);
   return !!prev && levelPassed(prev);
 }
+
+// الامتحان التراكمي بيتفتح لما كل ليفلاته (من نقطة البداية) تتعدّى
+const rangeLevels = (c) => READY.filter((l) => l.id >= c.from && l.id <= c.to);
+const checkpointReady = (c) => rangeLevels(c).length === c.to - c.from + 1
+  && rangeLevels(c).filter((l) => l.id >= startAt()).every(levelPassed);
 
 export function stats() {
   const d = get();
@@ -23,12 +32,12 @@ export function stats() {
     mistakes: Object.keys(d.mistakes).length,
     passed: READY.filter(levelPassed).length,
     accuracy: d.answers.total ? Math.round((d.answers.right / d.answers.total) * 100) : 0,
-    current: READY.find((l) => !levelPassed(l))?.id ?? READY.length,
+    current: READY.find((l) => l.id >= startAt() && !levelPassed(l))?.id ?? READY.length + 1,
   };
 }
 
 export function chooseStart(root) {
-  const pick = (start) => { update((d) => { d.start = start; }); go('#/home'); };
+  const pick = (start, at = 1) => { update((d) => { d.start = start; d.startAt = at; }); go('#/home'); };
   const card = (title, range, can, onclick, soon) => h('button', { type: 'button', class: `startcard ${soon ? 'soon' : ''}`, onclick },
     h('strong', {}, title), h('span', { class: 'range' }, range), h('span', {}, can));
   root.replaceChildren(
@@ -36,10 +45,7 @@ export function chooseStart(root) {
     h('p', { class: 'lead' }, 'اقرا كل مستوى واختار اللي يشبهك. تقدر تغيّره بعدين.'),
     h('div', { class: 'stack' },
       card('من الصفر', 'التأسيس ثم ليفل 1', 'لسه مش بتقرا الحروف الإنجليزي كويس.', () => pick('foundation')),
-      STAGES.map((s) => card(s.name, `ليفل ${s.from} - ${s.to}`, s.can, () => {
-        if (s.n === 1) pick('level1');
-        else toast('المستوى ده لسه بيتكتب. ابدأ بالمبتدئ، واللي تعرفه امتحن عليه على طول.');
-      }, s.n > 1))));
+      STAGES.map((s) => card(s.name, `ليفل ${s.from} - ${s.to}`, s.can, () => pick('level', s.from)))));
 }
 
 function station({ href, mark, title, sub, state }) {
@@ -52,7 +58,7 @@ function station({ href, mark, title, sub, state }) {
 export function home(root) {
   const s = stats();
   const current = get().start === 'foundation' && !levelPassed(FOUNDATION)
-    ? FOUNDATION : READY.find((l) => !levelPassed(l) && unlocked(l.id));
+    ? FOUNDATION : READY.find((l) => l.id >= startAt() && !levelPassed(l) && unlocked(l.id));
   const next = current && stepsFor(current).find(([id]) => !stepDone(current.id, id));
 
   const items = [station({
@@ -60,28 +66,32 @@ export function home(root) {
     state: levelPassed(FOUNDATION) ? 'done' : current === FOUNDATION ? 'now' : 'open',
   })];
   for (const L of READY) {
+    const stage = stageOf(L.id);
+    if (stage && stage.from === L.id) {
+      items.push(h('li', { class: 'stagehead' }, h('strong', {}, `المرحلة ${stage.n}: ${stage.name}`), h('small', {}, `ليفل ${stage.from} إلى ${stage.to}`)));
+    }
     const open = unlocked(L.id);
     items.push(station({
       href: `#/level/${L.id}`, mark: levelPassed(L) ? icon('check') : open ? L.id : icon('lock'),
       title: L.title, sub: `ليفل ${L.id}`,
       state: levelPassed(L) ? 'done' : L === current ? 'now' : open ? 'open' : 'locked',
     }));
-    for (const c of checkpointsAfter(L.id)) {
-      const ready = READY.filter((x) => x.id >= c.from && x.id <= c.to).every(levelPassed);
+    for (const c of checkpointsAfter(L.id).filter((x) => x.from >= startAt())) {
+      const ready = checkpointReady(c);
       items.push(station({
         href: `#/check/${c.key}`, mark: icon('flag'), title: `امتحان تراكمي من ${c.from} لـ ${c.to}`, sub: `${c.count} سؤال`,
         state: examPassed(c.key) ? 'done gate' : ready ? 'open gate' : 'locked gate',
       }));
     }
   }
-  for (let n = READY.length + 1; n <= 20; n += 1) {
-    items.push(station({ mark: n, title: PLANNED[n], sub: 'قريبا', state: 'soon' }));
-  }
+  const built = new Set(READY.map((l) => l.id));
+  const comingNext = Array.from({ length: TOTAL }, (_, i) => i + 1).filter((n) => !built.has(n)).slice(0, 6);
+  for (const n of comingNext) items.push(station({ mark: n, title: PLAN[n - 1], sub: 'قريبا', state: 'soon' }));
 
   root.replaceChildren(...[
     h('header', { class: 'hero' },
-      h('h1', {}, current ? current.title : 'خلصت كل الليفلات الجاهزة'),
-      h('p', {}, current ? current.goal : 'راجع كلماتك وأخطاءك لحد ما الليفلات الجاية تنزل.'),
+      h('h1', {}, current ? current.title : READY.length >= TOTAL ? 'خلصت كل الليفلات' : 'خلصت كل الليفلات الجاهزة'),
+      h('p', {}, current ? current.goal : READY.length >= TOTAL ? 'راجع كلماتك وأخطاءك، وكرر الامتحانات التراكمية.' : 'راجع كلماتك وأخطاءك لحد ما الليفلات الجاية تنزل.'),
       current && button(next ? `كمّل: ${next[2]}` : 'ادخل الامتحان', () => {
         go(`#/step/${current.id}/${next ? next[0] : 'exam'}`);
       }, { kind: 'accent', ic: 'play' })),
@@ -90,8 +100,9 @@ export function home(root) {
       h('a', { href: '#/review' }, h('strong', {}, s.due), h('span', {}, 'للمراجعة')),
       h('a', { href: '#/mistakes' }, h('strong', {}, s.mistakes), h('span', {}, 'في أخطائي'))),
     h('ol', { class: 'route' }, items),
-    h('p', { class: 'lead center' }, 'الخطة 100 ليفل. المرحلة 2 لحد 5 بتتكتب بعد المرحلة الأولى.'),
-  ]);
+    READY.length < TOTAL && h('p', { class: 'lead center' }, `الخطة ${TOTAL} ليفل، والباقي بينزل على دفعات.`),
+  ].filter(Boolean));
+  root.querySelector('.route .now')?.scrollIntoView({ block: 'center' });
 }
 
 export function levelScreen(root, level) {
@@ -116,15 +127,15 @@ export function levelScreen(root, level) {
     })),
     h('div', { class: 'card examcard' },
       h('h2', {}, passed ? 'الليفل ده اتعدّى' : 'امتحان الليفل'),
-      h('p', {}, level.id === 0 ? 'استماع وحروف وأرقام. النجاح من 80%.' : '40 سؤال: كلمات واستماع وقاعدة وكتابة ونطق. النجاح من 80%.'),
+      h('p', {}, level.id === 0 ? `استماع وحروف وأرقام. النجاح من ${pct(PASS)}.` : `${EXAM_SIZE} سؤال بأشكال مختلفة: كلمات واستماع وقاعدة وكتابة. النجاح من ${pct(PASS)}.`),
       examPassed(`L${level.id}`) && !passed && h('p', { class: 'note' }, 'نجحت في الامتحان، فاضلك فيديو النطق.'),
       button(allDone ? 'ادخل الامتحان' : 'عارف الليفل ده؟ امتحن على طول', () => { go(`#/step/${level.id}/exam`); }, { kind: allDone ? 'primary' : 'ghost', ic: 'exam' })));
 }
 
 export function checkpoint(root, key) {
-  const c = [5, 10, 15, 20].flatMap(checkpointsAfter).find((x) => x.key === key);
-  const levels = c ? READY.filter((l) => l.id >= c.from && l.id <= c.to) : [];
-  if (!c || levels.length < c.to - c.from + 1 || !levels.every(levelPassed)) { toast('عدّي الليفلات دي الأول'); go('#/home'); return; }
+  const c = Array.from({ length: TOTAL / 5 }, (_, i) => checkpointsAfter((i + 1) * 5)).flat().find((x) => x.key === key);
+  const levels = c ? rangeLevels(c) : [];
+  if (!c || !checkpointReady(c)) { toast('عدّي الليفلات دي الأول'); go('#/home'); return; }
   runSession({
     root, mode: 'exam', exitHash: '#/home', questions: Q.buildExam(levels, c.count),
     onDone: (r) => examResult(root, { key: c.key, ...r, backHash: '#/home' }),
