@@ -1,5 +1,5 @@
 // يخلي التطبيق يفتح من غير نت: الأحدث من النت لو موجود، وإلا النسخة المحفوظة
-const CACHE = 'english-app-v5';
+const CACHE = 'english-app-v6';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(
