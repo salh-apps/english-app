@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { stopSpeaking, stopListening } from './speech.js';
 import { runStep } from './steps.js';
 import * as screens from './screens.js';
+import { talk } from './talk.js';
 import { levelById } from '../data/curriculum.js';
 
 const root = document.getElementById('app');
@@ -13,10 +14,14 @@ let session = { ready: false, isAdmin: false };
 let leave = [];
 let navToken = 0;
 
-const TABS = [['#/home', 'route', 'الطريق'], ['#/review', 'review', 'المراجعة'], ['#/mistakes', 'mistakes', 'أخطائي'], ['#/me', 'me', 'أنا']];
+const BASE_TABS = [['#/home', 'route', 'الطريق'], ['#/review', 'review', 'المراجعة'], ['#/mistakes', 'mistakes', 'أخطائي'], ['#/me', 'me', 'أنا']];
+// المدرّس الذكي بيظهر بس لما يتفعّل في config.js وإحنا داخلين بحساب
+const tabs = () => (config.tutor && session.cloud ? [BASE_TABS[0], ['#/talk', 'chat', 'المدرّس'], ...BASE_TABS.slice(1)] : BASE_TABS);
 
 function drawNav(active) {
+  const TABS = tabs();
   nav.hidden = !active;
+  nav.style.gridTemplateColumns = `repeat(${TABS.length}, 1fr)`;
   nav.replaceChildren(...TABS.map(([href, ic, label]) => h('a', { href, 'aria-current': href === active ? 'page' : false }, icon(ic), h('span', {}, label))));
 }
 
@@ -32,7 +37,7 @@ function route() {
   const [, page = 'home', a, b] = location.hash.split('/');
 
   if (!store.get().start && page !== 'admin') { drawNav(null); screens.chooseStart(root); return; }
-  drawNav(TABS.find(([href]) => href === `#/${page}`)?.[0]);
+  drawNav(tabs().find(([href]) => href === `#/${page}`)?.[0]);
   window.scrollTo(0, 0);
 
   if (page === 'start') screens.chooseStart(root);
@@ -41,6 +46,7 @@ function route() {
     if (!screens.unlocked(+a)) { location.hash = '#/home'; return; }
     runStep(root, levelById(+a), b, ctx);
   } else if (page === 'check') screens.checkpoint(root, a);
+  else if (page === 'talk' && config.tutor && session.cloud) talk(root, session, ctx);
   else if (page === 'review') screens.review(root);
   else if (page === 'mistakes') screens.mistakes(root);
   else if (page === 'me') screens.me(root, session);
@@ -62,7 +68,7 @@ const start = () => { session.ready = true; route(); };
 async function cloudStart() {
   message('لحظة واحدة', 'بنفتح التطبيق…');
   const { initCloud } = await import('./cloud.js');
-  const cloud = await initCloud(config.firebase);
+  const cloud = await initCloud(config.firebase, { appCheckSiteKey: config.appCheckSiteKey });
   let stopWatch;
   let timer;
   let pending = false;

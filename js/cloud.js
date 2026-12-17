@@ -1,12 +1,25 @@
 // الحسابات والدفتر الأونلاين (Firebase). بيشتغل بس لو config.js فيه إعدادات.
 const BASE = 'https://www.gstatic.com/firebasejs/13.5.0/';
 
-export async function initCloud(config) {
+export async function initCloud(config, extra = {}) {
   const [app, auth, fs] = await Promise.all(['app', 'auth', 'firestore'].map((m) => import(`${BASE}firebase-${m}.js`)));
   const fb = app.initializeApp(config);
   const a = auth.getAuth(fb);
   const db = fs.getFirestore(fb);
   const millis = (t) => t?.toMillis?.() ?? null;
+
+  // المدرّس الذكي (Gemini عن طريق Firebase AI Logic): بيتحمّل أول ما حد يفتحه بس
+  let ai;
+  const loadAI = async () => {
+    if (ai) return ai;
+    const mod = await import(`${BASE}firebase-ai.js`);
+    if (extra.appCheckSiteKey) {
+      const ac = await import(`${BASE}firebase-app-check.js`);
+      ac.initializeAppCheck(fb, { provider: new ac.ReCaptchaEnterpriseProvider(extra.appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+    }
+    ai = { mod, inst: mod.getAI(fb, { backend: new mod.GoogleAIBackend() }) };
+    return ai;
+  };
 
   return {
     onUser: (cb) => auth.onAuthStateChanged(a, cb),
@@ -47,5 +60,28 @@ export async function initCloud(config) {
         .sort((x, y) => Number(x.approved) - Number(y.approved) || (y.lastSeen || 0) - (x.lastSeen || 0));
     },
     setApproved: (uid, approved) => fs.updateDoc(fs.doc(db, 'users', uid), { approved }),
+
+    // محادثة جديدة: لو الموديل الأول مش موجود بنجرّب اللي بعده
+    async startTutor(systemInstruction, models) {
+      const { mod, inst } = await loadAI();
+      let i = 0;
+      let chat;
+      const open = () => {
+        chat = mod.getGenerativeModel(inst, { model: models[i], systemInstruction, generationConfig: { maxOutputTokens: 1024, temperature: 0.7 } }).startChat();
+      };
+      open();
+      return {
+        async send(text) {
+          for (;;) {
+            try {
+              return (await chat.sendMessage(text)).response.text();
+            } catch (e) {
+              if (i < models.length - 1 && /not found|404|not supported|no longer available/i.test(`${e?.code} ${e?.message}`)) { i += 1; open(); continue; }
+              throw e;
+            }
+          }
+        },
+      };
+    },
   };
 }

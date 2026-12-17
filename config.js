@@ -9,4 +9,8 @@ export default {
     messagingSenderId: '169322835864',
     appId: '1:169322835864:web:758bed36bd31c13c9a45ed',
   },
+  // المدرّس الذكي (Gemini): بيتفعّل لما نخلّص إعداده في Firebase
+  tutor: false,
+  // مفتاح reCAPTCHA بتاع App Check (عام برضه)
+  appCheckSiteKey: null,
 };
