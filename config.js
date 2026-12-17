@@ -1,6 +1,12 @@
 // إعدادات التطبيق.
-// طول ما firebase: null التطبيق بيشتغل من غير حسابات، والتقدم بيتحفظ على الجهاز.
-// لما نعمل مشروع Firebase، بنحط إعداداته هنا فيشتغل الدخول بحساب Google ولوحة المتابعة.
+// الإعدادات دي عامة ومش سرية (بتتحمي بقواعد الأمان في Firebase مش بإخفائها).
 export default {
-  firebase: null,
+  firebase: {
+    apiKey: 'AIzaSyC2vY_InzY2H2kSVxMjVnxsTLoqNIIYyRw',
+    authDomain: 'english-app-de24d.firebaseapp.com',
+    projectId: 'english-app-de24d',
+    storageBucket: 'english-app-de24d.firebasestorage.app',
+    messagingSenderId: '169322835864',
+    appId: '1:169322835864:web:758bed36bd31c13c9a45ed',
+  },
 };
