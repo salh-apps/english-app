@@ -57,6 +57,12 @@ export function parseReply(text) {
 }
 
 // رسالة خطأ بالعربي مفهومة من خطأ Firebase
+// تفاصيل تقنية قصيرة بتظهر تحت رسالة الخطأ علشان نعرف السبب الحقيقي
+export function errorDetail(err) {
+  const t = `${err?.code || err?.name || ''}: ${err?.message || err || ''}`.replace(/\s+/g, ' ').trim();
+  return t.length > 260 ? `${t.slice(0, 260)}…` : t;
+}
+
 export function explainError(err) {
   const msg = `${err?.code || ''} ${err?.message || ''}`.toLowerCase();
   if (/app.?check|appcheck|attestation/.test(msg)) return 'حماية التطبيق (App Check) لسه مش متفعّلة. لازم نكمل إعدادها.';

@@ -3,7 +3,7 @@ import { h, icon, button, topbar, toast, speakButton } from './ui.js';
 import { say, stopSpeaking, canListen, listen, canSpeak } from './speech.js';
 import { stats } from './screens.js';
 import { stageOf } from '../data/curriculum.js';
-import { MODELS, MAX_INPUT, MAX_TURNS, SCENARIOS, FIRST_MESSAGE, systemPrompt, parseReply, explainError } from './tutor.js';
+import { MODELS, MAX_INPUT, MAX_TURNS, SCENARIOS, FIRST_MESSAGE, systemPrompt, parseReply, explainError, errorDetail } from './tutor.js';
 
 let autoSpeak = true;
 
@@ -61,6 +61,7 @@ function chat(root, session, ctx, scenario, stage) {
       const { reply, fix, tip } = parseReply(await session$.send(text));
       if (!alive) return;
       wait.remove();
+      log.querySelector('.techerr')?.remove();
       turns += 1;
       if (userBubble && (fix || tip)) {
         userBubble.append(...[
@@ -79,6 +80,9 @@ function chat(root, session, ctx, scenario, stage) {
       if (!alive) return false;
       wait.remove();
       toast(explainError(e));
+      console.error('tutor error', e);
+      log.querySelector('.techerr')?.remove();
+      log.append(h('p', { class: 'techerr', dir: 'ltr' }, errorDetail(e)));
       if (userBubble) { userBubble.remove(); input.value = text; } else {
         const retry = button('حاول تاني', () => { retry.remove(); ask(FIRST_MESSAGE, null); }, { kind: 'ghost' });
         log.append(retry);

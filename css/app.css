@@ -249,3 +249,5 @@ details summary { cursor: pointer; color: var(--sea); }
 .iconbtn.send { background: var(--sea); color: var(--on-sea); border-color: transparent; }
 .iconbtn.active { background: var(--sea-soft); border-color: var(--sea); }
 .iconbtn.on { background: var(--mango); color: var(--on-mango); }
+
+.techerr { font-size: .72rem; color: var(--muted); direction: ltr; text-align: left; word-break: break-all; user-select: text; margin: .4rem 0; }
