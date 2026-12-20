@@ -1,7 +1,8 @@
 // المدرّس الذكي: الكلام الجاهز اللي بنبعته لـ Gemini، وفك شكل الرد. من غير أي حاجة بتلمس الشاشة.
 
 // أول موديل بيتجرّب، ولو مش موجود بنجرّب اللي بعده (كلهم من غير فواتير)
-export const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+// كلهم متاحين من غير فاتورة. لو واحد وصل للحد أو مش متاح بنكمل بالتاني.
+export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-helium'];
 
 export const MAX_INPUT = 300;
 export const MAX_TURNS = 40;
@@ -60,7 +61,7 @@ export function parseReply(text) {
 // تفاصيل تقنية قصيرة بتظهر تحت رسالة الخطأ علشان نعرف السبب الحقيقي
 export function errorDetail(err) {
   const t = `${err?.code || err?.name || ''}: ${err?.message || err || ''}`.replace(/\s+/g, ' ').trim();
-  return t.length > 260 ? `${t.slice(0, 260)}…` : t;
+  return t.length > 700 ? `${t.slice(0, 700)}…` : t;
 }
 
 export function explainError(err) {

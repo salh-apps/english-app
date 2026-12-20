@@ -79,8 +79,9 @@ export async function initCloud(config, extra = {}) {
       const { mod, inst } = await loadAI();
       let i = 0;
       let chat;
-      const open = () => {
-        chat = mod.getGenerativeModel(inst, { model: models[i], systemInstruction, generationConfig: { maxOutputTokens: 1024, temperature: 0.7 } }).startChat();
+      const open = (history) => {
+        chat = mod.getGenerativeModel(inst, { model: models[i], systemInstruction, generationConfig: { maxOutputTokens: 1024, temperature: 0.7 } })
+          .startChat(history && history.length ? { history } : undefined);
       };
       open();
       return {
@@ -89,7 +90,14 @@ export async function initCloud(config, extra = {}) {
             try {
               return (await chat.sendMessage(text)).response.text();
             } catch (e) {
-              if (i < models.length - 1 && /not found|404|not supported|no longer available/i.test(`${e?.code} ${e?.message}`)) { i += 1; open(); continue; }
+              // الموديل مش موجود أو وصل للحد أو زحمة: نجرّب اللي بعده ونكمل بنفس المحادثة
+              if (i < models.length - 1 && /not found|404|not supported|no longer available|429|quota|resource.?exhausted|overloaded|unavailable|503/i.test(`${e?.code} ${e?.message}`)) {
+                let history = [];
+                try { history = await chat.getHistory(); } catch { /* محادثة جديدة */ }
+                i += 1;
+                open(history);
+                continue;
+              }
               throw e;
             }
           }
