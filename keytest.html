@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>reCAPTCHA key test</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 1rem; background: #111820; color: #e8eef2; }
+  h1 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  p { margin: .3rem 0 .8rem; color: #aab6bf; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: .45rem .3rem; border-top: 1px solid #2a3540; vertical-align: top; word-break: break-all; }
+  td.k { font: 13px/1.4 ui-monospace, Consolas, monospace; }
+  tr.ok td { background: #0f3b2a; }
+  tr.bad td { color: #8d9aa4; }
+  #sum { font-size: 1.05rem; margin: .8rem 0; padding: .6rem; border-radius: .6rem; background: #1b2631; }
+</style>
+</head>
+<body>
+<h1>reCAPTCHA key test</h1>
+<p>Tries the key variants whose characters look alike (0/O and 1/I/l). The first row is the key currently used by the app.</p>
+<div id="sum">Loading reCAPTCHA…</div>
+<table id="t"></table>
+<div id="hold" style="position:absolute;left:-9999px;top:0"></div>
+<script>
+(function () {
+  var A = ['0', 'O'], B = ['O', '0'], C = ['1', 'I', 'l'];
+  var keys = [];
+  A.forEach(function (a) { B.forEach(function (b) { C.forEach(function (c) {
+    keys.push('6LeT2' + a + 'ouAAAAAN9LFE-vRAEdG3kLbcxX' + b + 'K7S' + c + 'DxY');
+  }); }); });
+  var table = document.getElementById('t');
+  var sum = document.getElementById('sum');
+  var rows = keys.map(function (k) {
+    var tr = document.createElement('tr');
+    var td1 = document.createElement('td'); td1.className = 'k'; td1.textContent = k;
+    var td2 = document.createElement('td'); td2.textContent = '…';
+    tr.append(td1, td2); table.append(tr); return tr;
+  });
+  var winners = [];
+  var pending = 0;
+  function finish(i, ok, text) {
+    if (rows[i].dataset.done) return;
+    rows[i].dataset.done = '1';
+    rows[i].className = ok ? 'ok' : 'bad';
+    rows[i].cells[1].textContent = (ok ? 'OK ' : 'X ') + text;
+    if (ok) winners.push(keys[i]);
+    pending -= 1;
+    if (pending <= 0) {
+      sum.textContent = winners.length
+        ? 'Working key: ' + winners.join('   ')
+        : 'No variant worked (see reasons below).';
+    }
+  }
+  var s = document.createElement('script');
+  s.src = 'https://www.google.com/recaptcha/enterprise.js?render=explicit';
+  s.async = true;
+  s.onerror = function () { sum.textContent = 'Could not load the reCAPTCHA script (blocked or offline).'; };
+  s.onload = function () {
+    var g = window.grecaptcha && window.grecaptcha.enterprise;
+    if (!g) { sum.textContent = 'reCAPTCHA script loaded but grecaptcha.enterprise is missing.'; return; }
+    g.ready(function () {
+      sum.textContent = 'Testing ' + keys.length + ' variants…';
+      pending = keys.length;
+      keys.forEach(function (k, i) {
+        var el = document.createElement('div');
+        document.getElementById('hold').append(el);
+        var id;
+        try {
+          id = g.render(el, {
+            sitekey: k, size: 'invisible',
+            callback: function () { finish(i, true, 'token received'); },
+            'error-callback': function () { finish(i, false, 'error-callback (key accepted but token failed)'); },
+          });
+        } catch (e) { finish(i, false, String(e && e.message || e).slice(0, 90)); return; }
+        rows[i].cells[1].textContent = 'render ok, executing…';
+        try { g.execute(id); } catch (e) { finish(i, false, 'execute: ' + String(e && e.message || e).slice(0, 90)); return; }
+        setTimeout(function () { finish(i, false, 'timeout'); }, 12000);
+      });
+    });
+  };
+  document.head.append(s);
+  setTimeout(function () { if (!window.grecaptcha) sum.textContent = 'reCAPTCHA script did not load within 10 seconds.'; }, 10000);
+})();
+</script>
+</body>
+</html>
