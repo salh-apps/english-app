@@ -3,7 +3,7 @@ import { h, icon, button, topbar, toast, speakButton } from './ui.js';
 import { say, stopSpeaking, canListen, listen, canSpeak } from './speech.js';
 import { stats } from './screens.js';
 import { stageOf } from '../data/curriculum.js';
-import { MODELS, MAX_INPUT, MAX_TURNS, SCENARIOS, FIRST_MESSAGE, systemPrompt, parseReply, explainError, errorDetail } from './tutor.js';
+import { MODELS, MAX_INPUT, MAX_TURNS, SCENARIOS, FIRST_MESSAGE, systemPrompt, parseReply, explainError, errorDetail, explainSystemPrompt, parseExplain } from './tutor.js';
 
 let autoSpeak = true;
 
@@ -50,6 +50,53 @@ function chat(root, session, ctx, scenario, stage) {
     b.scrollIntoView({ block: 'end', behavior: 'smooth' });
     return b;
   };
+  // زرار "مش فاهم؟ اشرح لي" تحت رسالة المدرّس: معنى + كلمات + ردود + ترتيب
+  const explainPanel = (d) => h('div', { class: 'explain' },
+    d.translation && h('section', {}, h('h4', {}, 'معناها'), h('p', { class: 'xar' }, d.translation)),
+    d.words.length > 0 && h('section', {}, h('h4', {}, 'الكلمات'),
+      h('ul', { class: 'wordlist' }, d.words.map((w) => h('li', {}, h('b', { dir: 'ltr' }, w.en), h('span', { class: 'xar' }, w.ar))))),
+    d.replies.length > 0 && h('section', {}, h('h4', {}, 'ممكن ترد بـ (دوس على الجملة)'),
+      d.replies.map((r) => h('button', { type: 'button', class: 'replychip', onclick: () => { input.value = r.en; input.focus(); } },
+        h('b', { dir: 'ltr' }, r.en), h('small', { class: 'xar' }, r.ar)))),
+    d.order.parts.length > 0 && h('section', {}, h('h4', {}, 'ترتيب الجملة'),
+      d.order.pattern && h('p', { class: 'pattern', dir: 'ltr' }, d.order.pattern),
+      h('div', { class: 'parts', dir: 'ltr' }, d.order.parts.map((p) => h('span', { class: 'part' }, h('b', {}, p.en), h('small', {}, p.ar)))),
+      d.order.note && h('p', { class: 'xar note' }, d.order.note)));
+
+  const explainButton = (b, sentence) => {
+    let panel = null;
+    let loading = false;
+    const label = h('span', {}, 'مش فاهم؟ اشرح لي');
+    const btn = h('button', {
+      type: 'button',
+      class: 'explainbtn',
+      onclick: async () => {
+        if (panel) { panel.hidden = !panel.hidden; label.textContent = panel.hidden ? 'مش فاهم؟ اشرح لي' : 'اقفل الشرح'; return; }
+        if (loading) return;
+        loading = true;
+        btn.disabled = true;
+        label.textContent = 'ثواني…';
+        try {
+          const raw = await session.cloud.explain(explainSystemPrompt(stage, scenario), sentence, MODELS);
+          if (!alive) return;
+          panel = explainPanel(parseExplain(raw));
+          b.append(panel);
+          label.textContent = 'اقفل الشرح';
+          panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        } catch (e) {
+          if (!alive) return;
+          console.error('explain error', e);
+          label.textContent = 'مش فاهم؟ اشرح لي';
+          toast(/explain:|JSON|Unexpected/i.test(`${e?.message}`) ? 'مقدرتش أشرحها. جرّب تاني.' : explainError(e));
+        } finally {
+          loading = false;
+          btn.disabled = false;
+        }
+      },
+    }, icon('words'), label);
+    return btn;
+  };
+
   const setBusy = (v) => { busy = v; sendBtn.disabled = v; input.disabled = v; if (micBtn) micBtn.disabled = v; };
 
   async function ask(text, userBubble) {
@@ -71,7 +118,7 @@ function chat(root, session, ctx, scenario, stage) {
       }
       const b = bubble('tutor', reply || '…');
       if (reply) {
-        b.append(speakButton(reply));
+        b.append(speakButton(reply), explainButton(b, reply));
         if (autoSpeak) say(reply);
       }
       if (turns >= MAX_TURNS) toast('المحادثة طالت. ابدأ محادثة جديدة.');

@@ -63,6 +63,20 @@ export async function initCloud(config, extra = {}) {
     },
     setApproved: (uid, approved) => fs.updateDoc(fs.doc(db, 'users', uid), { approved }),
 
+    // شرح جملة واحدة (طلب لمرة واحدة بدون محادثة) بنفس الموديلات والتبديل عند الزحمة
+    async explain(systemInstruction, text, models) {
+      const { mod, inst } = await loadAI();
+      for (let i = 0; ; i += 1) {
+        try {
+          const m = mod.getGenerativeModel(inst, { model: models[i], systemInstruction, generationConfig: { maxOutputTokens: 2500, temperature: 0.3, responseMimeType: 'application/json' } });
+          return (await m.generateContent(text)).response.text();
+        } catch (e) {
+          if (i < models.length - 1 && /not found|404|not supported|no longer available|429|quota|resource.?exhausted|overloaded|unavailable|503/i.test(`${e?.code} ${e?.message}`)) continue;
+          throw e;
+        }
+      }
+    },
+
     // تشخيص: بنطلب توكن App Check بنفسنا علشان نعرف سبب الرفض بالظبط
     async diagnose() {
       try {

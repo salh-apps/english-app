@@ -58,6 +58,39 @@ export function parseReply(text) {
 }
 
 // رسالة خطأ بالعربي مفهومة من خطأ Firebase
+// زرار "اشرح لي": شرح جملة المدرّس (معنى، كلمات، ترتيب، ردود مقترحة)
+export function explainSystemPrompt(stage, scenario) {
+  const n = Math.min(5, Math.max(1, Number(stage) || 1));
+  return [
+    `You are an English teacher for an Egyptian Arabic speaker at stage ${n} of 5. The learner did not understand one English sentence said by their conversation partner (${scenario.role}).`,
+    'Answer with JSON only (no markdown, nothing outside the JSON), exactly in this shape:',
+    '{"translation":"","words":[{"en":"","ar":""}],"replies":[{"en":"","ar":""}],"order":{"pattern":"","note":"","parts":[{"en":"","ar":""}]}}',
+    'Rules:',
+    '- All Arabic must be simple Egyptian Arabic (عامية مصرية).',
+    '- translation: the natural meaning of the whole sentence, short.',
+    '- words: the useful words of the sentence in the order they appear (max 8, skip tiny words like a/the), each with its Arabic meaning.',
+    `- replies: exactly 3 short natural replies the learner can say to this sentence, simplest first, each with its Arabic meaning. ${LEVEL_RULES[n]}`,
+    '- order: parts = the sentence cut into small chunks in the ORIGINAL English order, each with its Arabic meaning; pattern = the sentence pattern in English labels, for example "Question word + do + you + verb"; note = ONE short Arabic sentence explaining the order or why a word like do/does/is appears.',
+  ].join('\n');
+}
+
+export function parseExplain(text) {
+  const s = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  const a = s.indexOf('{');
+  const b = s.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('explain: bad format');
+  const j = JSON.parse(s.slice(a, b + 1));
+  const list = (x, max) => (Array.isArray(x) ? x : []).map((o) => (o && o.en ? { en: String(o.en).trim(), ar: String(o.ar || '').trim() } : null)).filter(Boolean).slice(0, max);
+  const out = {
+    translation: String(j.translation || '').trim(),
+    words: list(j.words, 10),
+    replies: list(j.replies, 3),
+    order: { pattern: String(j.order?.pattern || '').trim(), note: String(j.order?.note || '').trim(), parts: list(j.order?.parts, 14) },
+  };
+  if (!out.translation && !out.words.length) throw new Error('explain: empty');
+  return out;
+}
+
 // تفاصيل تقنية قصيرة بتظهر تحت رسالة الخطأ علشان نعرف السبب الحقيقي
 export function errorDetail(err) {
   const t = `${err?.code || err?.name || ''}: ${err?.message || err || ''}`.replace(/\s+/g, ' ').trim();
