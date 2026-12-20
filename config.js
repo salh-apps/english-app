@@ -12,5 +12,5 @@ export default {
   // المدرّس الذكي (Gemini عن طريق Firebase AI Logic)
   tutor: true,
   // مفتاح reCAPTCHA بتاع App Check (عام برضه)
-  appCheckSiteKey: '6LeT20ouAAAAAN9LFE-vRAEdG3kLbcxXOK7S1DxY',
+  appCheckSiteKey: '6LeT20ouAAAAAN9LFE-vRAEdG3kLbcxXOK7SlDxY',
 };
