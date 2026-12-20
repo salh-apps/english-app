@@ -82,7 +82,11 @@ function chat(root, session, ctx, scenario, stage) {
       toast(explainError(e));
       console.error('tutor error', e);
       log.querySelector('.techerr')?.remove();
-      log.append(h('p', { class: 'techerr', dir: 'ltr' }, errorDetail(e)));
+      const detail = h('p', { class: 'techerr', dir: 'ltr' }, errorDetail(e));
+      log.append(detail);
+      if (/app.?check/i.test(`${e?.code} ${e?.message}`) && session.cloud.diagnose) {
+        session.cloud.diagnose().then((d) => { if (detail.isConnected) detail.append(h('br'), d); }).catch(() => {});
+      }
       if (userBubble) { userBubble.remove(); input.value = text; } else {
         const retry = button('حاول تاني', () => { retry.remove(); ask(FIRST_MESSAGE, null); }, { kind: 'ghost' });
         log.append(retry);

@@ -10,12 +10,14 @@ export async function initCloud(config, extra = {}) {
 
   // المدرّس الذكي (Gemini عن طريق Firebase AI Logic): بيتحمّل أول ما حد يفتحه بس
   let ai;
+  let acMod;
+  let acInst;
   const loadAI = async () => {
     if (ai) return ai;
     const mod = await import(`${BASE}firebase-ai.js`);
     if (extra.appCheckSiteKey) {
-      const ac = await import(`${BASE}firebase-app-check.js`);
-      ac.initializeAppCheck(fb, { provider: new ac.ReCaptchaEnterpriseProvider(extra.appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+      acMod = await import(`${BASE}firebase-app-check.js`);
+      acInst = acMod.initializeAppCheck(fb, { provider: new acMod.ReCaptchaEnterpriseProvider(extra.appCheckSiteKey), isTokenAutoRefreshEnabled: true });
     }
     ai = { mod, inst: mod.getAI(fb, { backend: new mod.GoogleAIBackend() }) };
     return ai;
@@ -60,6 +62,17 @@ export async function initCloud(config, extra = {}) {
         .sort((x, y) => Number(x.approved) - Number(y.approved) || (y.lastSeen || 0) - (x.lastSeen || 0));
     },
     setApproved: (uid, approved) => fs.updateDoc(fs.doc(db, 'users', uid), { approved }),
+
+    // تشخيص: بنطلب توكن App Check بنفسنا علشان نعرف سبب الرفض بالظبط
+    async diagnose() {
+      try {
+        if (!acInst) return 'appcheck: not initialised (no site key or SDK not loaded)';
+        const r = await acMod.getToken(acInst, true);
+        return `appcheck: token OK (${String(r?.token || '').length} chars)`;
+      } catch (e) {
+        return `appcheck: ${e?.code || e?.name || ''}: ${e?.message || e}`;
+      }
+    },
 
     // محادثة جديدة: لو الموديل الأول مش موجود بنجرّب اللي بعده
     async startTutor(systemInstruction, models) {
